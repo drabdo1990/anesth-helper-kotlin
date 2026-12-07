@@ -223,7 +223,7 @@ fun SettingsSheet(
     onDismiss: () -> Unit,
 ) {
     val p = LocalClinicalPalette.current
-    var mhDraft by remember(prefs.mhContact) { mutableStateOf(prefs.mhContact) }
+    var mhDraft by remember { mutableStateOf(prefs.mhContact) }
     var showPrivacy by remember { mutableStateOf(false) }
     var showLicenses by remember { mutableStateOf(false) }
     var showEraseConfirm by remember { mutableStateOf(false) }
@@ -466,6 +466,7 @@ fun SettingsSheet(
                 TextButton(
                     onClick = {
                         vm.eraseAllSettings()
+                        mhDraft = ""
                         showEraseConfirm = false
                     },
                 ) { Text("Erase", color = p.red) }

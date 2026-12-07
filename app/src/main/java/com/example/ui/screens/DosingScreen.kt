@@ -71,6 +71,10 @@ fun DosingScreen(
             )
         }
 
+        if (displayedPop == "adult" && autoPop == "pediatric") {
+            WarningBanner(text = "The entered age is under 18, but ADULT doses are shown.", tone = BannerTone.RED)
+        }
+
         // Search + Situations
         OutlinedTextField(
             value = searchQuery,
@@ -202,23 +206,16 @@ private fun MedicationCard(
     vm: AppViewModel,
 ) {
     val p = LocalClinicalPalette.current
-    val relevantDoses = remember(med, displayedPop) {
-        val matching = med.doses.filter { d ->
-            val pop = d.population ?: "adult"
-            pop == displayedPop || pop == "both"
+    if (med.doses.isEmpty()) return
+    val relevantDoses = remember(med, displayedPop) { dosesForPopulation(med, displayedPop) }
+    val dose = defaultDose(relevantDoses, session.selectedDose[med.id], session.patient.ageYears, session.patient.tbwKg)
+    if (dose == null) {
+        ClinicalCard {
+            Text(med.name, style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
+            NoSourceNotice("${displayedPop.replaceFirstChar { it.uppercase() }} dose for ${med.name}")
         }
-        matching.ifEmpty { med.doses }
+        return
     }
-    val selectedDoseId = session.selectedDose[med.id]
-    val dose = relevantDoses.firstOrNull { it.id == selectedDoseId }
-        ?: relevantDoses.firstOrNull { d ->
-            val age = session.patient.ageYears
-            age != null && d.ageBracket != null &&
-                (d.ageBracket.minYears == null || age >= d.ageBracket.minYears) &&
-                (d.ageBracket.maxYears == null || age < d.ageBracket.maxYears)
-        }
-        ?: relevantDoses.firstOrNull()
-        ?: return
 
     val minVal = dose.min ?: dose.default ?: 0.0
     val maxVal = dose.max ?: dose.default ?: minVal
@@ -229,16 +226,11 @@ private fun MedicationCard(
         maxVal - minVal <= 1.0 -> 0.05
         maxVal - minVal <= 5.0 -> 0.25
         maxVal - minVal <= 20.0 -> 0.5
+        maxVal - minVal >= 500.0 -> 500.0 // gram-range doses (cefazolin): 1 mg steps are unusable
         else -> 1.0
     }
 
-    val defaultConc = remember(med, dose, displayedPop, prefs.concentrationChoice) {
-        val saved = prefs.concentrationChoice[dose.id]
-        med.concentrations.firstOrNull { it.mgPerMl == saved }
-            ?: (if (displayedPop == "pediatric") med.concentrations.firstOrNull { it.isPediatricDefault == true } else null)
-            ?: dose.preferredConcentrationMgPerMl?.let { pref -> med.concentrations.firstOrNull { it.mgPerMl == pref } }
-            ?: med.concentrations.firstOrNull()
-    }
+    val defaultConc = selectConcentration(med, dose, displayedPop, prefs.concentrationChoice[dose.id])
 
     val tbwOnly = session.patient.tbwKg
     val scalarOverride = session.scalarOverrides[dose.id]
@@ -257,10 +249,11 @@ private fun MedicationCard(
         )
     }
 
-    val canCalculate = !isWeightBased(dose) || (tbwOnly != null && tbwOnly > 0.0)
+    val canCalculate = !isWeightBased(dose) || (comp.scalarKg ?: 0.0) > 0.0
     val weightBandFits = tbwOnly == null || doseAppliesToWeight(dose, tbwOnly)
     val loggedDoses = session.doseAdminLogs[med.id].orEmpty()
     val loggedTotalMg = loggedDoses.sum()
+    val cumulativeMax = cumulativeMaxMg(med)
 
     ClinicalCard(
         borderColor = when {
@@ -321,6 +314,13 @@ private fun MedicationCard(
             WarningBanner(text = "Patient actual weight is outside this dose's cited weight band.", tone = BannerTone.AMBER)
         }
 
+        if (comp.ageBracketMatched == false) {
+            WarningBanner(
+                text = "Patient age is outside this dose's cited age range (${dose.ageBracket?.label}).",
+                tone = BannerTone.RED,
+            )
+        }
+
         // Dose value stepper if range exists
         if (maxVal > minVal) {
             NumericStepper(
@@ -335,7 +335,7 @@ private fun MedicationCard(
         }
 
         // Scalar override chips (only for adult weight-based doses)
-        if (isWeightBased(dose) && dose.population != "pediatric" && biometrics != null) {
+        if (isWeightBased(dose) && dose.population != "pediatric" && tbwOnly != null) {
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -345,7 +345,7 @@ private fun MedicationCard(
                 listOf("TBW", "IBW", "LBW", "ABW40").forEach { sc ->
                     FilterChip(
                         selected = comp.scalar == sc,
-                        onClick = { vm.setScalarOverride(dose.id, if (sc == dose.scalar) null else sc) },
+                        onClick = { vm.setScalarOverride(dose.id, sc) },
                         label = { Text(sc) },
                     )
                 }
@@ -379,7 +379,9 @@ private fun MedicationCard(
 
         // Calculated output readout
         if (!canCalculate) {
-            Text("Enter actual weight in header to calculate dose and volume.", style = MaterialTheme.typography.bodySmall, color = p.amber)
+            val needed = if (tbwOnly == null || tbwOnly <= 0.0) "actual weight"
+            else "height and biological sex (this dose uses ${comp.scalar})"
+            Text("Enter $needed in header to calculate dose and volume.", style = MaterialTheme.typography.bodySmall, color = p.amber)
         } else {
             Row(
                 modifier = Modifier
@@ -459,6 +461,15 @@ private fun MedicationCard(
             if (comp.maxStatus == MaxDoseStatus.EXCEEDS && !comp.isCapped && dose.absoluteMax != null) {
                 WarningBanner(
                     text = "Exceeds cited maximum (${formatCompact(dose.absoluteMax.value)} ${dose.absoluteMax.unit}${dose.absoluteMax.scope?.let { " $it" } ?: ""}).",
+                    tone = BannerTone.RED,
+                )
+            }
+
+            if (cumulativeMax != null && !comp.isInfusion && loggedTotalMg + comp.massMg > cumulativeMax) {
+                val reached = loggedTotalMg >= cumulativeMax
+                WarningBanner(
+                    text = if (reached) "Cumulative maximum ${formatCompact(cumulativeMax)} mg reached (logged ${formatCompact(loggedTotalMg)} mg)."
+                    else "This dose would take the total past the cumulative maximum of ${formatCompact(cumulativeMax)} mg.",
                     tone = BannerTone.RED,
                 )
             }

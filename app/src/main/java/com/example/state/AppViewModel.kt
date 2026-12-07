@@ -142,6 +142,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     init {
         expireRecordIfStale()
         viewModelScope.launch {
+            val saved = prefsStore.prefsFlow.first().ventScenarioId
+            _session.update { it.copy(vent = it.vent.copy(scenarioId = saved)) }
+        }
+        viewModelScope.launch {
             while (isActive) {
                 delay(1000L)
                 val now = System.currentTimeMillis()
@@ -208,7 +212,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             prefsStore.clearRecord()
-            prefsStore.updatePrefs({ it.copy(checks = emptyMap()) }, prefs.value)
+            prefsStore.updatePrefs { it.copy(checks = emptyMap()) }
         }
     }
 
@@ -409,7 +413,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun setTimerAlertEvery(id: String, seconds: Int) {
         _session.update { s ->
             val t = s.timers[id] ?: TimerState()
-            s.copy(timers = s.timers + (id to t.copy(alertEverySeconds = seconds, lastAlertBucket = 0)))
+            val passed = if (seconds > 0) (t.elapsedMs(System.currentTimeMillis()) / 1000L / seconds).toInt() else 0
+            s.copy(timers = s.timers + (id to t.copy(alertEverySeconds = seconds, lastAlertBucket = passed)))
         }
     }
 
@@ -417,13 +422,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updatePrefs(transform: (PersistedPrefs) -> PersistedPrefs) {
         viewModelScope.launch {
-            prefsStore.updatePrefs(transform, prefs.value)
+            prefsStore.updatePrefs(transform)
         }
     }
 
     fun toggleCheck(id: String) {
-        val current = prefs.value.checks[id] ?: false
-        updatePrefs { it.copy(checks = it.checks + (id to !current)) }
+        updatePrefs { it.copy(checks = it.checks + (id to !(it.checks[id] ?: false))) }
     }
 
     fun resetChecks(ids: List<String>? = null) {
@@ -449,25 +453,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
         viewModelScope.launch {
-            val snap = record.value
-            val started = snap.startedAtMs ?: System.currentTimeMillis()
             val entry = RecordEntry(
                 id = "rec-${UUID.randomUUID().toString().take(8)}",
                 section = section,
                 atMs = atMs,
                 text = trimmed,
             )
-            prefsStore.saveRecord(RecordSnapshot(startedAtMs = started, entries = snap.entries + entry))
+            prefsStore.updateRecord { snap ->
+                RecordSnapshot(snap.startedAtMs ?: System.currentTimeMillis(), snap.entries + entry)
+            }
         }
     }
 
     fun deleteRecordEntry(id: String) {
         viewModelScope.launch {
-            val snap = record.value
-            val remaining = snap.entries.filterNot { it.id == id }
-            prefsStore.saveRecord(
-                if (remaining.isEmpty()) RecordSnapshot() else snap.copy(entries = remaining)
-            )
+            prefsStore.updateRecord { snap -> snap.copy(entries = snap.entries.filterNot { it.id == id }) }
         }
     }
 
