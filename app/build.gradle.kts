@@ -72,7 +72,6 @@ android {
             fun resolveExistingFile(rawPath: String?): File? {
                 if (rawPath.isNullOrBlank()) return null
                 return listOf(
-                    File(rawPath),
                     rootProject.file(rawPath),
                     file(rawPath),
                 ).firstOrNull { it.exists() && it.isFile && it.name != "debug.keystore" }

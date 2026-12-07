@@ -76,7 +76,9 @@ class PreferencesStore(private val context: Context) {
         val RECORD_ENTRIES = stringPreferencesKey("record_entries_json")
     }
 
-    val prefsFlow: Flow<PersistedPrefs> = context.prefsDataStore.data.map { p ->
+    val prefsFlow: Flow<PersistedPrefs> = context.prefsDataStore.data.map { readPrefs(it) }
+
+    private fun readPrefs(p: Preferences): PersistedPrefs =
         PersistedPrefs(
             themeMode = ThemeMode.fromKey(p[Keys.THEME]),
             guidelineSet = if (p[Keys.GUIDELINE_SET] == "local") "local" else "international",
@@ -96,23 +98,24 @@ class PreferencesStore(private val context: Context) {
             creatinineUnit = if (p[Keys.CREATININE_UNIT] == "umol") "umol" else "mgdl",
             disclaimerAccepted = p[Keys.DISCLAIMER_ACCEPTED] ?: false,
         )
-    }
 
-    val recordFlow: Flow<RecordSnapshot> = context.recordDataStore.data.map { p ->
+    val recordFlow: Flow<RecordSnapshot> = context.recordDataStore.data.map { readRecord(it) }
+
+    private fun readRecord(p: Preferences): RecordSnapshot {
         val started = p[Keys.RECORD_STARTED_AT]
         val entries = runCatching {
             p[Keys.RECORD_ENTRIES]?.let { json.decodeFromString<List<RecordEntry>>(it) }
         }.getOrNull() ?: emptyList()
-        if (started == null || entries.isEmpty()) {
+        return if (started == null || entries.isEmpty()) {
             RecordSnapshot()
         } else {
             RecordSnapshot(startedAtMs = started, entries = entries)
         }
     }
 
-    suspend fun updatePrefs(transform: (PersistedPrefs) -> PersistedPrefs, current: PersistedPrefs) {
-        val next = transform(current)
+    suspend fun updatePrefs(transform: (PersistedPrefs) -> PersistedPrefs) {
         context.prefsDataStore.edit { p ->
+            val next = transform(readPrefs(p))
             p[Keys.THEME] = next.themeMode.key
             p[Keys.GUIDELINE_SET] = next.guidelineSet
             p[Keys.PREFERRED_SCALAR] = next.preferredScalar
@@ -132,8 +135,9 @@ class PreferencesStore(private val context: Context) {
         clearRecord()
     }
 
-    suspend fun saveRecord(snapshot: RecordSnapshot) {
+    suspend fun updateRecord(transform: (RecordSnapshot) -> RecordSnapshot) {
         context.recordDataStore.edit { p ->
+            val snapshot = transform(readRecord(p))
             if (snapshot.startedAtMs == null || snapshot.entries.isEmpty()) {
                 p.clear()
             } else {

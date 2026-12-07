@@ -77,7 +77,9 @@ fun computeMedicationDose(
     val weightKg = when {
         isPed -> tbwOnly ?: biometrics?.tbw ?: 0.0
         biometrics != null && scalar != null -> scalarWeightKg(biometrics, scalar)
-        else -> tbwOnly ?: 0.0
+        // IBW / LBW / ABW40 are unknown without height and sex: 0 withholds the result.
+        scalar == null || scalar == "TBW" -> tbwOnly ?: 0.0
+        else -> 0.0
     }
     val conc = concentrationMgPerMl ?: 1.0
 
@@ -197,6 +199,37 @@ fun computeMedicationDose(
         companionVolumeMl = compVol,
     )
 }
+
+// ---- Which dose, concentration and ceiling a medication card shows ----
+
+fun dosesForPopulation(med: Medication, population: String): List<MedicationDose> =
+    med.doses.filter { (it.population ?: "adult").let { p -> p == population || p == "both" } }
+
+fun defaultDose(doses: List<MedicationDose>, selectedId: String?, ageYears: Double?, tbwKg: Double?): MedicationDose? =
+    doses.firstOrNull { it.id == selectedId }
+        ?: doses.firstOrNull { d ->
+            ageYears != null && d.ageBracket != null &&
+                (d.ageBracket.minYears == null || ageYears >= d.ageBracket.minYears) &&
+                (d.ageBracket.maxYears == null || ageYears < d.ageBracket.maxYears)
+        }
+        ?: doses.firstOrNull { it.weightBandKg != null && tbwKg != null && doseAppliesToWeight(it, tbwKg) }
+        ?: doses.firstOrNull()
+
+fun selectConcentration(
+    med: Medication,
+    dose: MedicationDose,
+    population: String,
+    savedMgPerMl: Double?,
+): MedicationConcentration? =
+    med.concentrations.firstOrNull { it.mgPerMl == savedMgPerMl }
+        // A dose's own concentration (e.g. IM) outranks the drug-wide pediatric dilution.
+        ?: dose.preferredConcentrationMgPerMl?.let { pref -> med.concentrations.firstOrNull { it.mgPerMl == pref } }
+        ?: (if (population == "pediatric") med.concentrations.firstOrNull { it.isPediatricDefault == true } else null)
+        ?: med.concentrations.firstOrNull()
+
+fun cumulativeMaxMg(med: Medication): Double? =
+    med.doses.firstNotNullOfOrNull { d -> d.absoluteMax?.takeIf { it.scope == "cumulative" } }
+        ?.let { if (it.unit == "mcg") it.value / 1000.0 else it.value }
 
 // ---- Local Anesthetic Case-Wide Toxicity ----
 
@@ -603,7 +636,7 @@ fun searchConditions(query: String, list: List<ConditionRecord>): List<Condition
 
 fun formatCompact(v: Double): String {
     if (!v.isFinite()) return "—"
-    val rounded = round(v * 100.0) / 100.0
-    return if (rounded % 1.0 == 0.0) rounded.toLong().toString()
-    else String.format(Locale.US, "%.2f", rounded).trimEnd('0').trimEnd('.')
+    // Below 1, two decimals would turn 0.015 into 0.02.
+    val decimals = if (abs(v) < 1.0) 3 else 2
+    return String.format(Locale.US, "%.${decimals}f", v).trimEnd('0').trimEnd('.')
 }

@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -42,7 +44,10 @@ fun PlansScreen(vm: AppViewModel) {
                 Text(selectedCard.population, style = MaterialTheme.typography.bodyMedium, color = p.textPrimary)
                 Text(selectedCard.why, style = MaterialTheme.typography.bodySmall, color = p.textMuted)
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     if (selectedCard.links.dosing == true) {
                         FilledTonalButton(
                             onClick = {
@@ -66,6 +71,12 @@ fun PlansScreen(vm: AppViewModel) {
                             onClick = { vm.openVentScenario(vid) },
                             shape = RoundedCornerShape(10.dp),
                         ) { Text("Vent") }
+                    }
+                    if (selectedCard.links.references == true) {
+                        FilledTonalButton(
+                            onClick = { vm.setReferencesOpen(true) },
+                            shape = RoundedCornerShape(10.dp),
+                        ) { Text("References") }
                     }
                     if (selectedCard.links.lists == true) {
                         FilledTonalButton(
