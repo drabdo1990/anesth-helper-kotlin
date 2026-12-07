@@ -10,6 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.*
@@ -246,6 +247,7 @@ fun RiskScoreCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PreopMedsStep(vm: AppViewModel, session: SessionState) {
     val p = LocalClinicalPalette.current
@@ -256,7 +258,7 @@ private fun PreopMedsStep(vm: AppViewModel, session: SessionState) {
     }
 
     Text(
-        "Tick medications the patient takes to include their cited guidance in the Pre-op Note.",
+        "Tick medication categories the patient takes, then choose one or more specific drugs inside each category to focus guidance and the Pre-op Note.",
         style = MaterialTheme.typography.bodySmall,
         color = p.textMuted,
     )
@@ -265,6 +267,8 @@ private fun PreopMedsStep(vm: AppViewModel, session: SessionState) {
         Text(section, style = MaterialTheme.typography.titleSmall, color = p.cyan, modifier = Modifier.padding(top = 4.dp))
         rules.forEach { rule ->
             val taken = session.medsTaken[rule.id] == true
+            val selectedDrugIds = session.selectedPeriopDrugs[rule.id].orEmpty()
+            val hasMultiDrugs = rule.drugs.size > 1
             val actionColor = when (rule.action) {
                 "hold" -> p.red
                 "continue" -> p.emerald
@@ -276,14 +280,23 @@ private fun PreopMedsStep(vm: AppViewModel, session: SessionState) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { vm.toggleMedTaken(rule.id) }
-                        .defaultMinSize(minHeight = 48.dp),
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("periop_rule_${rule.id}"),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Checkbox(checked = taken, onCheckedChange = { vm.toggleMedTaken(rule.id) })
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(rule.drugClass, style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
                         Text(rule.summary, style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
+                        if (taken && hasMultiDrugs && selectedDrugIds.isNotEmpty()) {
+                            val chosenNames = rule.drugs.filter { it.id in selectedDrugIds }.joinToString(", ") { it.name }
+                            Text(
+                                "Selected (${selectedDrugIds.size}): $chosenNames",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = p.cyan,
+                            )
+                        }
                     }
                     Surface(
                         shape = RoundedCornerShape(6.dp),
@@ -309,17 +322,125 @@ private fun PreopMedsStep(vm: AppViewModel, session: SessionState) {
                             Text("Compare GLP-1 Protocols in References")
                         }
                     }
-                    rule.drugs.forEach { drug ->
+
+                    if (hasMultiDrugs) {
+                        val isGuidelineChoice = rule.section.startsWith("Cardiac drugs")
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(p.cardElevated)
-                                .border(1.dp, p.border, RoundedCornerShape(10.dp))
+                                .border(1.dp, p.cyanBorder.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    if (isGuidelineChoice) "Choose guideline(s) to include:" else "Select medication(s) (one or more):",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = p.cyan,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    if (selectedDrugIds.size < rule.drugs.size) {
+                                        TextButton(
+                                            onClick = { vm.selectAllPeriopDrugs(rule.id, rule.drugs.map { it.id }) },
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                            modifier = Modifier.testTag("periop_select_all_${rule.id}"),
+                                        ) { Text("All") }
+                                    }
+                                    if (selectedDrugIds.isNotEmpty()) {
+                                        TextButton(
+                                            onClick = { vm.clearPeriopDrugs(rule.id) },
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                            modifier = Modifier.testTag("periop_clear_${rule.id}"),
+                                        ) { Text("Clear") }
+                                    }
+                                }
+                            }
+
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                rule.drugs.forEach { drug ->
+                                    val isSelected = drug.id in selectedDrugIds
+                                    FilterChip(
+                                        selected = isSelected,
+                                        onClick = { vm.togglePeriopDrug(rule.id, drug.id) },
+                                        label = { Text(drug.name) },
+                                        leadingIcon = if (isSelected) {
+                                            {
+                                                Icon(
+                                                    Icons.Default.Check,
+                                                    contentDescription = "Selected",
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                            }
+                                        } else null,
+                                        modifier = Modifier.testTag("periop_drug_${rule.id}_${drug.id}"),
+                                    )
+                                }
+                            }
+
+                            if (selectedDrugIds.isEmpty()) {
+                                Text(
+                                    if (isGuidelineChoice) {
+                                        "Showing all guidelines below. Tap above to pick specific guideline(s)."
+                                    } else {
+                                        "Showing all drugs in this class below. Tap one or more medications above to filter guidance and the Pre-op Note."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = p.textMuted,
+                                )
+                            }
+                        }
+                    }
+
+                    val displayedDrugs = if (hasMultiDrugs && selectedDrugIds.isNotEmpty()) {
+                        rule.drugs.filter { it.id in selectedDrugIds }
+                    } else {
+                        rule.drugs
+                    }
+
+                    displayedDrugs.forEach { drug ->
+                        val isDrugSelected = drug.id in selectedDrugIds
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(p.cardElevated)
+                                .border(
+                                    1.dp,
+                                    if (hasMultiDrugs && isDrugSelected) p.cyanBorder else p.border,
+                                    RoundedCornerShape(10.dp),
+                                )
                                 .padding(10.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Text(drug.name, style = MaterialTheme.typography.titleSmall, color = p.textPrimary)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    drug.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = if (hasMultiDrugs && isDrugSelected) p.cyan else p.textPrimary,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (hasMultiDrugs) {
+                                    Checkbox(
+                                        checked = isDrugSelected,
+                                        onCheckedChange = { vm.togglePeriopDrug(rule.id, drug.id) },
+                                    )
+                                }
+                            }
                             matchPeriopTimings(drug, crclMl).forEach { mt ->
                                 val highlight = mt.match == TimingMatch.YES
                                 val dimmed = mt.match == TimingMatch.NO
@@ -387,6 +508,7 @@ private fun PreopNoteStep(vm: AppViewModel, session: SessionState, record: Recor
         session.fastingStatus,
         session.scoreAnswers,
         session.medsTaken,
+        session.selectedPeriopDrugs,
     ) { vm.buildCurrentPreopNote() }
 
     ClinicalCard {

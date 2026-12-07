@@ -129,4 +129,37 @@ class ClinicalCalcTest {
         assertTrue(teen.isCapped)
         assertEquals(0.5, teen.massMg, 0.001)
     }
+
+    @Test
+    fun preopNoteFiltersSelectedPeriopDrugs() {
+        val dir = assetsDir()
+        val dataset = ClinicalDataset(
+            sources = json.decodeFromString(File(dir, "sources.json").readText()),
+            medications = json.decodeFromString(File(dir, "medications.json").readText()),
+            referenceDrugs = json.decodeFromString(File(dir, "reference_drugs.json").readText()),
+            conditions = json.decodeFromString(File(dir, "conditions.json").readText()),
+            techniques = json.decodeFromString(File(dir, "techniques.json").readText()),
+            checklists = json.decodeFromString(File(dir, "checklists.json").readText()),
+            emergencies = json.decodeFromString(File(dir, "emergencies.json").readText()),
+            assessments = json.decodeFromString(File(dir, "assessments.json").readText()),
+            airwayVent = json.decodeFromString(File(dir, "airway_vent.json").readText()),
+        )
+
+        val note = buildPreopNote(
+            dataset = dataset,
+            patient = PatientInput(tbwKg = 75.0, heightCm = 175.0, ageYears = 62.0, sex = Sex.MALE),
+            asaClass = "III",
+            asaEmergency = false,
+            fastingStatus = FASTING_STATUSES.first(),
+            scoreAnswers = emptyMap(),
+            medsTaken = mapOf("asra-antiplatelet" to true),
+            selectedPeriopDrugs = mapOf("asra-antiplatelet" to setOf("aspirin-nsaids", "thienopyridines")),
+        )
+
+        assertTrue(note.contains("Aspirin and other NSAIDs"))
+        assertTrue(note.contains("Clopidogrel and prasugrel"))
+        assertFalse(note.contains("Ticagrelor"))
+        assertFalse(note.contains("Cilostazol"))
+        assertFalse(note.contains("Cangrelor"))
+    }
 }

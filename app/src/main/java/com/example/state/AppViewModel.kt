@@ -71,6 +71,7 @@ data class SessionState(
     val techniqueStepIndex: Map<String, Int> = emptyMap(),
     val scoreAnswers: Map<String, Boolean> = emptyMap(),
     val medsTaken: Map<String, Boolean> = emptyMap(),
+    val selectedPeriopDrugs: Map<String, Set<String>> = emptyMap(),
     val choiceAnswers: Map<String, Int> = emptyMap(),
     val asaClass: String? = null,
     val asaEmergency: Boolean = false,
@@ -351,7 +352,38 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _session.update { s -> s.copy(scoreAnswers = s.scoreAnswers + (id to !(s.scoreAnswers[id] ?: false))) }
 
     fun toggleMedTaken(id: String) =
-        _session.update { s -> s.copy(medsTaken = s.medsTaken + (id to !(s.medsTaken[id] ?: false))) }
+        _session.update { s ->
+            val nextTaken = !(s.medsTaken[id] ?: false)
+            val nextDrugs = if (nextTaken) s.selectedPeriopDrugs else s.selectedPeriopDrugs - id
+            s.copy(
+                medsTaken = s.medsTaken + (id to nextTaken),
+                selectedPeriopDrugs = nextDrugs,
+            )
+        }
+
+    fun togglePeriopDrug(ruleId: String, drugId: String) =
+        _session.update { s ->
+            val current = s.selectedPeriopDrugs[ruleId] ?: emptySet()
+            val nextSet = if (drugId in current) current - drugId else current + drugId
+            val nextMap = if (nextSet.isEmpty()) s.selectedPeriopDrugs - ruleId else s.selectedPeriopDrugs + (ruleId to nextSet)
+            s.copy(
+                medsTaken = if (nextSet.isNotEmpty()) s.medsTaken + (ruleId to true) else s.medsTaken,
+                selectedPeriopDrugs = nextMap,
+            )
+        }
+
+    fun selectAllPeriopDrugs(ruleId: String, drugIds: List<String>) =
+        _session.update { s ->
+            s.copy(
+                medsTaken = s.medsTaken + (ruleId to true),
+                selectedPeriopDrugs = s.selectedPeriopDrugs + (ruleId to drugIds.toSet()),
+            )
+        }
+
+    fun clearPeriopDrugs(ruleId: String) =
+        _session.update { s ->
+            s.copy(selectedPeriopDrugs = s.selectedPeriopDrugs - ruleId)
+        }
 
     fun setChoiceAnswer(itemId: String, optionIndex: Int) =
         _session.update { s -> s.copy(choiceAnswers = s.choiceAnswers + (itemId to optionIndex)) }
@@ -482,6 +514,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             fastingStatus = s.fastingStatus,
             scoreAnswers = s.scoreAnswers,
             medsTaken = s.medsTaken,
+            selectedPeriopDrugs = s.selectedPeriopDrugs,
             anesthesiaTypes = s.anesthesiaTypes,
             laAdmins = s.laAdmins,
             blockReadings = s.blockReadings,
@@ -498,6 +531,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             fastingStatus = s.fastingStatus,
             scoreAnswers = s.scoreAnswers,
             medsTaken = s.medsTaken,
+            selectedPeriopDrugs = s.selectedPeriopDrugs,
         )
     }
 }

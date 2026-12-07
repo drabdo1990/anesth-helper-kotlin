@@ -52,6 +52,7 @@ fun buildPreopNote(
     fastingStatus: String?,
     scoreAnswers: Map<String, Boolean>,
     medsTaken: Map<String, Boolean>,
+    selectedPeriopDrugs: Map<String, Set<String>> = emptyMap(),
 ): String {
     val age = patient.ageYears?.takeIf { it.isFinite() }
     val weight = patient.tbwKg?.takeIf { it.isFinite() }
@@ -100,9 +101,18 @@ fun buildPreopNote(
     } else {
         lines += "Medications ticked in the app:"
         for (rule in taken) {
-            lines += "- ${rule.drugClass}: ${ACTION_LABELS[rule.action] ?: rule.action}. ${rule.summary} [${dataset.sourceTags(rule.sourceIds)}]"
+            val chosenIds = selectedPeriopDrugs[rule.id]
+            val drugsToShow = if (!chosenIds.isNullOrEmpty()) {
+                rule.drugs.filter { it.id in chosenIds }
+            } else {
+                rule.drugs
+            }
+            val selectedNames = if (!chosenIds.isNullOrEmpty() && drugsToShow.isNotEmpty()) {
+                " (${drugsToShow.joinToString(", ") { it.name }})"
+            } else ""
+            lines += "- ${rule.drugClass}$selectedNames: ${ACTION_LABELS[rule.action] ?: rule.action}. ${rule.summary} [${dataset.sourceTags(rule.sourceIds)}]"
             rule.cautions.forEach { c -> lines += "  Caution: $c" }
-            for (d in rule.drugs) {
+            for (d in drugsToShow) {
                 val timingText = matchPeriopTimings(d, crclMl)
                     .filter { it.match != TimingMatch.NO }
                     .joinToString(" ") { m ->
@@ -138,8 +148,9 @@ fun buildRecordText(
     anesthesiaTypes: List<String>,
     laAdmins: List<LaAdmin>,
     blockReadings: List<BlockReading>,
+    selectedPeriopDrugs: Map<String, Set<String>> = emptyMap(),
 ): String {
-    val rawPreop = buildPreopNote(dataset, patient, asaClass, asaEmergency, fastingStatus, scoreAnswers, medsTaken)
+    val rawPreop = buildPreopNote(dataset, patient, asaClass, asaEmergency, fastingStatus, scoreAnswers, medsTaken, selectedPeriopDrugs)
     val noIdSuffix = "\nNo patient identifiers included."
     val preopNote = if (rawPreop.endsWith(noIdSuffix)) rawPreop.removeSuffix(noIdSuffix) else rawPreop
 
