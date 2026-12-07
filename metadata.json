@@ -1,0 +1,8 @@
+{
+  "name": "AnesthAssist",
+  "description": "Offline operating room anesthesia cognitive aid for dosing, airway sizing, ventilation, regional techniques, perioperative checklists, disease plans, and emergency protocols.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

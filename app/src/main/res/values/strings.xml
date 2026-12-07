@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">AnesthAssist</string>
+    <string name="app_subtitle">OR cognitive aid · 100% offline</string>
+    <string name="disclaimer_banner">Educational &amp; cognitive aid — clinical judgment supersedes all suggestions.</string>
+    <string name="cd_references">Open clinical references</string>
+    <string name="cd_settings">Open settings and privacy</string>
+    <string name="cd_sos_emergency">Open SOS emergency protocols</string>
+    <string name="cd_new_case">Start new case and clear patient data</string>
+    <string name="cd_close">Close</string>
+</resources>
