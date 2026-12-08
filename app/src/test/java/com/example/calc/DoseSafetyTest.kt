@@ -54,9 +54,9 @@ class DoseSafetyTest {
     @Test
     fun pediatricRocuroniumUsesTheDilutedSyringe() {
         val roc = med("rocuronium")
-        for (id in listOf("roc-ped-routine", "roc-ped-rsi")) {
-            assertEquals(1.0, selectConcentration(roc, dose("rocuronium", id), "pediatric", null)!!.mgPerMl, 0.0)
-        }
+        assertEquals(1.0, selectConcentration(roc, dose("rocuronium", "roc-ped-routine"), "pediatric", null)!!.mgPerMl, 0.0)
+        // Removed in data version 2026.12.08.
+        assertTrue(roc.doses.none { it.id == "roc-ped-rsi" })
     }
 
     @Test
@@ -86,6 +86,48 @@ class DoseSafetyTest {
         assertEquals(50.0, cumulativeMaxMg(med("ephedrine"))!!, 0.0)
         assertEquals(300.0, cumulativeMaxMg(med("labetalol"))!!, 0.0)
         assertNull(cumulativeMaxMg(med("propofol")))
+    }
+
+    private fun agent(id: String) = meds.localAnesthetics.first { it.id == id }
+
+    @Test
+    fun localAnestheticLimitsFollowAgeAndEpinephrine() {
+        assertEquals(listOf("lidocaine", "bupivacaine", "ropivacaine"), meds.localAnesthetics.map { it.id })
+        // 10 kg child: 5 and 7 mg/kg lidocaine; under 6 months the figures are halved.
+        assertEquals(50.0, laMaxMg(agent("lidocaine"), false, 10.0, "pediatric", 2.0)!!, 1e-9)
+        assertEquals(70.0, laMaxMg(agent("lidocaine"), true, 10.0, "pediatric", 2.0)!!, 1e-9)
+        assertEquals(12.5, laMaxMg(agent("lidocaine"), false, 5.0, "pediatric", 0.4)!!, 1e-9)
+        assertEquals(17.5, laMaxMg(agent("lidocaine"), true, 5.0, "pediatric", 0.4)!!, 1e-9)
+        assertEquals(10.0, laMaxMg(agent("bupivacaine"), false, 5.0, "pediatric", 0.5)!!, 1e-9)
+        // Ropivacaine: no pediatric figure with epinephrine; adult 3 mg/kg up to 225 mg.
+        assertNull(laMaxMg(agent("ropivacaine"), true, 10.0, "pediatric", 2.0))
+        assertEquals(150.0, laMaxMg(agent("ropivacaine"), false, 50.0, "adult", 40.0)!!, 1e-9)
+        assertEquals(225.0, laMaxMg(agent("ropivacaine"), false, 90.0, "adult", 40.0)!!, 1e-9)
+    }
+
+    @Test
+    fun anUncountedEntryNeverReadsAsBelowLimit() {
+        val agents = meds.localAnesthetics.associateBy { it.id }
+        val uncounted = LaAdmin("1", "ropivacaine", 0.2, 2.0, true)
+        val st = laCaseStatus(listOf(uncounted), agents, 10.0, "pediatric", 2.0)
+        assertEquals(ToxicityStatus.INCOMPLETE, st.status)
+        assertEquals(1, st.excludedCount)
+    }
+
+    @Test
+    fun adultDosesStopAtTheirMaximum() {
+        // 0.07 mg/kg x 100 kg = 7 mg, above the 5 mg neostigmine maximum.
+        val r = computeMedicationDose(dose("neostigmine", "neo-long"), 0.07, 1.0, null, 100.0, "TBW", 40.0, null)
+        assertTrue(r.isCapped)
+        assertEquals(5.0, r.massMg, 1e-9)
+        assertEquals("Capped at adult max (5 mg)", r.cappedMessage)
+    }
+
+    @Test
+    fun pediatricGlycopyrrolateCapIsOneMilligram() {
+        val d = dose("glycopyrrolate-reversal", "glyco-ped-reversal")
+        assertEquals(10.0, d.default!!, 0.0)
+        assertEquals(1000.0, d.absoluteMax!!.value, 0.0)
     }
 
     @Test

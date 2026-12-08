@@ -159,8 +159,13 @@ fun DosingScreen(
 
             if (stepIndex < categoryOrder.size) {
                 val cat = categoryOrder[stepIndex]
-                val meds = remember(cat, dataset) { dataset.medications.medications.filter { it.category == cat } }
-                val placeholders = remember(cat, dataset) { dataset.medications.placeholders.filter { it.category == cat } }
+                // The step list shows only drugs with a dose for this population; search still explains a missing one.
+                val meds = remember(cat, dataset, displayedPop) {
+                    dataset.medications.medications.filter { it.category == cat && dosesForPopulation(it, displayedPop).isNotEmpty() }
+                }
+                val placeholders = remember(cat, dataset, displayedPop) {
+                    dataset.medications.placeholders.filter { it.category == cat && (it.population == null || it.population == displayedPop) }
+                }
 
                 if (cat == "local") {
                     LocalAnestheticSection(vm, session, displayedPop)
@@ -251,13 +256,14 @@ private fun MedicationCard(
 
     val canCalculate = !isWeightBased(dose) || (comp.scalarKg ?: 0.0) > 0.0
     val weightBandFits = tbwOnly == null || doseAppliesToWeight(dose, tbwOnly)
+    val overMax = comp.maxStatus == MaxDoseStatus.EXCEEDS && !comp.isCapped
     val loggedDoses = session.doseAdminLogs[med.id].orEmpty()
     val loggedTotalMg = loggedDoses.sum()
     val cumulativeMax = cumulativeMaxMg(med)
 
     ClinicalCard(
         borderColor = when {
-            comp.maxStatus == MaxDoseStatus.EXCEEDS -> p.redBorder
+            overMax -> p.redBorder
             comp.isCapped || comp.isFloorEnforced -> p.amberBorder
             else -> p.border
         },
@@ -387,10 +393,10 @@ private fun MedicationCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(if (comp.maxStatus == MaxDoseStatus.EXCEEDS) p.redBg else p.cyanBg)
+                    .background(if (overMax) p.redBg else p.cyanBg)
                     .border(
                         1.dp,
-                        if (comp.maxStatus == MaxDoseStatus.EXCEEDS) p.redBorder else p.cyanBorder,
+                        if (overMax) p.redBorder else p.cyanBorder,
                         RoundedCornerShape(12.dp),
                     )
                     .padding(12.dp),
@@ -420,7 +426,7 @@ private fun MedicationCard(
                         Text(
                             "${formatCompact(comp.mass)} ${comp.massUnit}",
                             style = MonoNumberStyle.copy(fontSize = 22.sp),
-                            color = if (comp.maxStatus == MaxDoseStatus.EXCEEDS) p.red else p.textPrimary,
+                            color = if (overMax) p.red else p.textPrimary,
                         )
                     }
                     if (comp.volumeMl != null) {
@@ -458,7 +464,7 @@ private fun MedicationCard(
 
             comp.cappedMessage?.let { WarningBanner(text = it, tone = BannerTone.AMBER) }
             comp.floorMessage?.let { WarningBanner(text = it, tone = BannerTone.AMBER) }
-            if (comp.maxStatus == MaxDoseStatus.EXCEEDS && !comp.isCapped && dose.absoluteMax != null) {
+            if (overMax && dose.absoluteMax != null) {
                 WarningBanner(
                     text = "Exceeds cited maximum (${formatCompact(dose.absoluteMax.value)} ${dose.absoluteMax.unit}${dose.absoluteMax.scope?.let { " $it" } ?: ""}).",
                     tone = BannerTone.RED,

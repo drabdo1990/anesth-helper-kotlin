@@ -137,7 +137,7 @@ private fun PreopAssessStep(vm: AppViewModel, session: SessionState, prefs: Pers
                         Text("Actual body weight (DOAC convention)", style = MaterialTheme.typography.bodySmall, color = p.textMuted)
                     }
                     Text(
-                        "${crcl.mlPerMin.roundToInt()} mL/min",
+                        "${formatCrcl(crcl.mlPerMin)} mL/min",
                         style = MonoNumberStyle.copy(fontSize = 22.sp),
                         color = p.cyan,
                     )
@@ -458,7 +458,7 @@ private fun PreopMedsStep(vm: AppViewModel, session: SessionState) {
                                 ) {
                                     mt.timing.conditionLabel?.let { cond ->
                                         Text(
-                                            cond + if (highlight && crclMl != null) " (Matches CrCl ${String.format(Locale.US, "%.0f", crclMl)})" else "",
+                                            cond + if (highlight && crclMl != null) " (Matches CrCl ${formatCrcl(crclMl)})" else "",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = txtColor,
                                         )

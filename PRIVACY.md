@@ -27,8 +27,11 @@ AnesthAssist for Android is built as a strictly offline perioperative cognitive 
 Stored privately on-device using Jetpack DataStore:
 * Appearance theme (System / Dark / Light)
 * Preferred adult weight scalar and serum creatinine unit (`mg/dL` or `µmol/L`)
-* Timer audio alert toggle and optional local Malignant Hyperthermia hotline number
+* Timer audio alert toggle
 * Routine checklist tick marks and first-launch clinical disclaimer acknowledgement
+
+### MH Hotline Contact (never saved)
+The optional local Malignant Hyperthermia hotline typed in Settings is kept in memory only. It is forgotten when the app is closed; **New Case** does not clear it.
 
 ### Optional 24-Hour Anesthesia Record (`anesthassist_record`)
 * **Private Device Storage Only:** Timed free-text entries recorded in Pre-op, Intra-op, or Post-op are stored in a separate private on-device DataStore with Android cloud backup explicitly disabled (`android:allowBackup="false"` plus `data_extraction_rules.xml` and `backup_rules.xml` excluding all app files).

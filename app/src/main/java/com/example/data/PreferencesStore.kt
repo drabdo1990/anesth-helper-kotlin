@@ -49,7 +49,6 @@ data class PersistedPrefs(
     val concentrationChoice: Map<String, Double> = emptyMap(),
     val ventScenarioId: String = "ards",
     val recents: List<String> = emptyList(),
-    val mhContact: String = "",
     val checks: Map<String, Boolean> = emptyMap(),
     val audioEnabled: Boolean = true,
     val creatinineUnit: String = "mgdl",
@@ -90,7 +89,6 @@ class PreferencesStore(private val context: Context) {
             recents = runCatching {
                 p[Keys.RECENTS]?.let { json.decodeFromString<List<String>>(it) }
             }.getOrNull() ?: emptyList(),
-            mhContact = p[Keys.MH_CONTACT] ?: "",
             checks = runCatching {
                 p[Keys.CHECKS]?.let { json.decodeFromString<Map<String, Boolean>>(it) }
             }.getOrNull() ?: emptyMap(),
@@ -122,12 +120,17 @@ class PreferencesStore(private val context: Context) {
             p[Keys.CONC_CHOICE] = json.encodeToString(next.concentrationChoice)
             p[Keys.VENT_SCENARIO] = next.ventScenarioId
             p[Keys.RECENTS] = json.encodeToString(next.recents)
-            p[Keys.MH_CONTACT] = next.mhContact
+            p.remove(Keys.MH_CONTACT)
             p[Keys.CHECKS] = json.encodeToString(next.checks)
             p[Keys.AUDIO_ENABLED] = next.audioEnabled
             p[Keys.CREATININE_UNIT] = next.creatinineUnit
             p[Keys.DISCLAIMER_ACCEPTED] = next.disclaimerAccepted
         }
+    }
+
+    /** Earlier versions saved the MH contact; delete that copy. */
+    suspend fun removeSavedMhContact() {
+        context.prefsDataStore.edit { it.remove(Keys.MH_CONTACT) }
     }
 
     suspend fun eraseAllSettings() {

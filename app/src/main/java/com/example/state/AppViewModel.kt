@@ -71,6 +71,8 @@ data class SessionState(
     val techniqueStepIndex: Map<String, Int> = emptyMap(),
     val scoreAnswers: Map<String, Boolean> = emptyMap(),
     val medsTaken: Map<String, Boolean> = emptyMap(),
+    /** Local MH hotline: never written to disk; survives "New case". */
+    val mhContact: String = "",
     val selectedPeriopDrugs: Map<String, Set<String>> = emptyMap(),
     val choiceAnswers: Map<String, Int> = emptyMap(),
     val asaClass: String? = null,
@@ -143,6 +145,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     init {
         expireRecordIfStale()
         viewModelScope.launch {
+            prefsStore.removeSavedMhContact()
             val saved = prefsStore.prefsFlow.first().ventScenarioId
             _session.update { it.copy(vent = it.vent.copy(scenarioId = saved)) }
         }
@@ -209,6 +212,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 anesthesiaTypes = listOf("ga"),
                 vent = VentState(scenarioId = savedScenario),
                 caseEpoch = s.caseEpoch + 1,
+                mhContact = s.mhContact,
             )
         }
         viewModelScope.launch {
@@ -473,7 +477,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         updatePrefs { it.copy(concentrationChoice = it.concentrationChoice + (doseId to mgPerMl)) }
     }
 
+    fun setMhContact(value: String) = _session.update { it.copy(mhContact = value) }
+
     fun eraseAllSettings() {
+        setMhContact("")
         viewModelScope.launch {
             prefsStore.eraseAllSettings()
         }

@@ -265,7 +265,7 @@ private fun MhCrisisContent(vm: AppViewModel, session: SessionState, prefs: Pers
 
     ClinicalCard(borderColor = p.redBorder) {
         Text("Dantrolene Sodium (2.5 mg/kg IV)", style = MaterialTheme.typography.titleMedium, color = p.red)
-        if (prefs.mhContact.isNotBlank()) {
+        if (session.mhContact.isNotBlank()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -278,11 +278,11 @@ private fun MhCrisisContent(vm: AppViewModel, session: SessionState, prefs: Pers
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Local MH Hotline", style = MaterialTheme.typography.labelSmall, color = p.textMuted)
-                    Text(prefs.mhContact, style = MonoNumberStyle.copy(fontSize = 16.sp), color = p.cyan)
+                    Text(session.mhContact, style = MonoNumberStyle.copy(fontSize = 16.sp), color = p.cyan)
                 }
                 Button(
                     onClick = {
-                        val dial = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(prefs.mhContact)}"))
+                        val dial = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(session.mhContact)}"))
                         runCatching { context.startActivity(dial) }
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("mh_dial_btn"),
