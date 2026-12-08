@@ -45,6 +45,7 @@ data class Situation(
 data class CategoryPlaceholder(
     val category: String,
     val topic: String,
+    val population: String? = null,
 )
 
 @Serializable
@@ -155,7 +156,9 @@ data class LocalAnesthetic(
     val sourceIds: List<String> = emptyList(),
     val pedsPlainMaxMgPerKg: Double? = null,
     val pedsAbsoluteMaxMg: Double? = null,
-    val neonatePlainMaxMgPerKg: Double? = null,
+    val pedsEpiMaxMgPerKg: Double? = null,
+    val infantPlainMaxMgPerKg: Double? = null,
+    val infantEpiMaxMgPerKg: Double? = null,
 )
 
 @Serializable

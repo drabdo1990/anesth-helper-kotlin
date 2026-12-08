@@ -223,7 +223,7 @@ fun SettingsSheet(
     onDismiss: () -> Unit,
 ) {
     val p = LocalClinicalPalette.current
-    var mhDraft by remember { mutableStateOf(prefs.mhContact) }
+    var mhDraft by remember { mutableStateOf(vm.session.value.mhContact) }
     var showPrivacy by remember { mutableStateOf(false) }
     var showLicenses by remember { mutableStateOf(false) }
     var showEraseConfirm by remember { mutableStateOf(false) }
@@ -331,7 +331,7 @@ fun SettingsSheet(
                     ClinicalCard {
                         Text("Local Malignant Hyperthermia Hotline", style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
                         Text(
-                            "Stored locally on device for one-tap dialling inside SOS > MH (e.g. MHAUS 1-800-644-9737 or your hospital hotline).",
+                            "For one-tap dialling inside SOS > MH (e.g. MHAUS 1-800-644-9737 or your hospital hotline). It is not saved: enter it again after the app is closed.",
                             style = MaterialTheme.typography.bodySmall,
                             color = p.textMuted,
                         )
@@ -339,7 +339,7 @@ fun SettingsSheet(
                             value = mhDraft,
                             onValueChange = {
                                 mhDraft = it
-                                vm.updatePrefs { p0 -> p0.copy(mhContact = it.trim()) }
+                                vm.setMhContact(it.trim())
                             },
                             placeholder = { Text("Enter hospital / national MH number") },
                             singleLine = true,
@@ -379,7 +379,7 @@ fun SettingsSheet(
                     ClinicalCard(borderColor = p.redBorder) {
                         Text("Reset Device Data", style = MaterialTheme.typography.titleMedium, color = p.red)
                         Text(
-                            "Clears all saved app preferences, checklist ticks, MH hotline, and any active 24-hour anesthesia record entries.",
+                            "Clears all saved app preferences, checklist ticks, the entered MH hotline, and any active 24-hour anesthesia record entries.",
                             style = MaterialTheme.typography.bodySmall,
                             color = p.textMuted,
                         )
@@ -421,7 +421,7 @@ fun SettingsSheet(
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Text(
-                        "4. Non-Identifiable Settings\nTheme choice, preferred weight scalar, creatinine unit, audio toggle, checklist ticks, and optional local MH hotline number are stored only on your device and can be erased anytime in Settings.",
+                        "4. Non-Identifiable Settings\nTheme choice, preferred weight scalar, creatinine unit, audio toggle, and checklist ticks are stored only on your device and can be erased anytime in Settings. The optional local MH hotline number is never saved.",
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }

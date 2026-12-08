@@ -114,6 +114,9 @@ fun creatinineFromUmol(umolL: Double, unit: String): Double =
 fun creatinineToUmol(value: Double, unit: String): Double =
     if (unit == "mgdl") value * UMOL_PER_MGDL else value
 
+/** One decimal everywhere, so a threshold (49.6 vs 50) never contradicts the displayed value. */
+fun formatCrcl(mlPerMin: Double): String = String.format(java.util.Locale.US, "%.1f", mlPerMin)
+
 fun calculateCrCl(patient: PatientInput): CrclResult {
     val missing = buildList {
         val age = patient.ageYears

@@ -17,7 +17,7 @@ An offline-first perioperative anesthesia cognitive aid and clinical reference b
 - **Rapid Plan Cards:** 4 full perioperative case plans (Adult GA, Pediatric GA, Difficult Airway, High-Risk Cardiac/Vascular) with deep links.
 - **Intra-op Multi-Technique Workspace:**
   - Select any combination of **GA**, **Neuraxial**, **Nerve block**, **Sedation/MAC**, and **TIVA** to reveal tailored tabs.
-  - **Dosing:** 30 primary formulary medications (Adult & Pediatric with TBW lock, adult-max capping, minimum floors, and companion drugs), 50 secondary-sourced reference drugs, 6 clinical situation filters, and live **Case-Wide Local Anesthetic Toxicity Tracker** (including `< 28 day` neonate limits).
+  - **Dosing:** 30 primary formulary medications (Adult & Pediatric with TBW lock, adult-max capping, minimum floors, and companion drugs), 50 secondary-sourced reference drugs, 6 clinical situation filters, and live **Case-Wide Local Anesthetic Toxicity Tracker** (including halved limits under 6 months of age).
   - **Airway & Ventilation:** Adult/pediatric ETT & LMA calculators, adult DLT safety floor (`< 18 y` and `< 150 cm`), and 7 PBW-based ventilation scenarios with plateau pressure severity alerts.
   - **Guided Techniques:** Step-by-step Neuraxial (adult & pediatric regimens, dermatome height tracker), Nerve Block (14 blocks with Miller pediatric bands and mandatory Left/Right/Both + Stop Before You Block gate), Sedation/MAC (ASA depth monitoring + infusions), and TIVA (manual-only infusions + `< 3 y` propofol caution).
   - **Lists:** 20 grouped checklists (including Association of Anaesthetists QRH crisis checklists) and intra-op 24-hour anesthesia record.

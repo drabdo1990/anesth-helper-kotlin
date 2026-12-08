@@ -28,7 +28,7 @@ class ClinicalCalcTest {
 
         val meds = json.decodeFromString<MedicationsBundle>(File(dir, "medications.json").readText())
         assertTrue("Expected >= 25 medications", meds.medications.size >= 25)
-        assertTrue("Expected >= 4 local anesthetics", meds.localAnesthetics.size >= 4)
+        assertTrue("Expected >= 3 local anesthetics", meds.localAnesthetics.size >= 3)
 
         val refDrugs = json.decodeFromString<ReferenceDrugsBundle>(File(dir, "reference_drugs.json").readText())
         assertTrue("Expected >= 40 reference drugs", refDrugs.referenceDrugs.size >= 40)

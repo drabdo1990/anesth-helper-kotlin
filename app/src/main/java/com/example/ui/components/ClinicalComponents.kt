@@ -303,9 +303,13 @@ fun StepFrameFooter(
             modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("step_next_btn"),
             shape = RoundedCornerShape(12.dp),
         ) {
-            Text("Next")
-            Spacer(Modifier.width(6.dp))
-            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+            if (currentIndex < totalSteps - 1) {
+                Text("Next")
+                Spacer(Modifier.width(6.dp))
+                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+            } else {
+                Text("Last step")
+            }
         }
     }
 }
@@ -457,6 +461,7 @@ fun LaCaseSummaryBanner(
                 ToxicityStatus.TOXIC -> p.redBorder
                 ToxicityStatus.CAUTION -> p.amberBorder
                 ToxicityStatus.SAFE -> p.emeraldBorder
+                ToxicityStatus.INCOMPLETE -> p.amberBorder
             }
         } else p.border,
     ) {
@@ -495,6 +500,7 @@ fun LaCaseSummaryBanner(
                 ToxicityStatus.TOXIC -> p.red to "AT OR OVER 100% — TOXICITY RISK"
                 ToxicityStatus.CAUTION -> p.amber to "Caution (>= 70%)"
                 ToxicityStatus.SAFE -> p.emerald to "Below limit"
+                ToxicityStatus.INCOMPLETE -> p.amber to "Incomplete total"
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -511,9 +517,10 @@ fun LaCaseSummaryBanner(
                 trackColor = p.border,
             )
             if (st.excludedCount > 0) {
+                val many = st.excludedCount != 1
                 WarningBanner(
-                    text = "${st.excludedCount} logged entry has no sourced maximum for this population and is not counted in the fraction.",
-                    tone = BannerTone.AMBER,
+                    text = "Total is underestimated: ${st.excludedCount} ${if (many) "entries have" else "entry has"} no sourced maximum for this population and epinephrine option and ${if (many) "are" else "is"} NOT included.",
+                    tone = BannerTone.RED,
                 )
             }
             if (st.status == ToxicityStatus.TOXIC) {

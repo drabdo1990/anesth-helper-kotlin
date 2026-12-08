@@ -55,7 +55,7 @@ fun buildPreopNote(
     selectedPeriopDrugs: Map<String, Set<String>> = emptyMap(),
 ): String {
     val age = patient.ageYears?.takeIf { it.isFinite() }
-    val weight = patient.tbwKg?.takeIf { it.isFinite() }
+    val weight = patient.tbwKg?.takeIf { it.isFinite() && it > 0 }
     val height = patient.heightCm?.takeIf { it.isFinite() && it > 0 }
     val creatinine = patient.creatinineUmolL?.takeIf { it.isFinite() && it > 0 }
     val bmi = if (weight != null && height != null) calculateBmi(weight, height) else null
@@ -80,7 +80,7 @@ fun buildPreopNote(
     }
 
     lines += when (crcl) {
-        is CrclResult.Ok -> "Creatinine clearance: ${crcl.mlPerMin.roundToInt()} mL/min (Cockcroft-Gault, actual body weight) [${dataset.sourceTags(listOf("cockcroft-gault-1976", "app-generic"))}]"
+        is CrclResult.Ok -> "Creatinine clearance: ${formatCrcl(crcl.mlPerMin)} mL/min (Cockcroft-Gault, actual body weight) [${dataset.sourceTags(listOf("cockcroft-gault-1976", "app-generic"))}]"
         is CrclResult.Incomplete -> "Creatinine clearance: incomplete (needs ${crcl.missing.joinToString(", ")})"
     }
 
@@ -118,7 +118,7 @@ fun buildPreopNote(
                     .joinToString(" ") { m ->
                         val note = when {
                             m.match == TimingMatch.UNKNOWN -> " (CrCl not available)"
-                            m.match == TimingMatch.YES && crclMl != null -> " (this patient: CrCl ${String.format(Locale.US, "%.1f", crclMl)} mL/min)"
+                            m.match == TimingMatch.YES && crclMl != null -> " (this patient: CrCl ${formatCrcl(crclMl)} mL/min)"
                             else -> ""
                         }
                         val cond = m.timing.conditionLabel?.let { "$it: " } ?: ""
@@ -165,6 +165,7 @@ fun buildRecordText(
         val st = laCaseStatus(laAdmins, dataset.localAnestheticById, w, defaultPopulation(patient.ageYears), patient.ageYears)
         val statusWord = when (st.status) {
             ToxicityStatus.SAFE -> "Below limit"
+            ToxicityStatus.INCOMPLETE -> "Incomplete total"
             ToxicityStatus.CAUTION -> "Caution"
             ToxicityStatus.TOXIC -> "At or over 1.0"
         }
@@ -193,7 +194,7 @@ fun buildRecordText(
             out += if (mine.isNotEmpty()) mine else listOf("—")
         }
     }
-    out += "No patient identifiers should be included. Draft clinical data ${dataset.sources.dataVersion}."
+    out += "No patient identifiers should be included. Clinical data ${dataset.sources.dataVersion}."
     return out.joinToString("\n")
 }
 

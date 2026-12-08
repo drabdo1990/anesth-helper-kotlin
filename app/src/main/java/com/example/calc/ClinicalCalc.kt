@@ -10,7 +10,26 @@ import kotlin.math.min
 import kotlin.math.round
 
 enum class MaxDoseStatus { OK, AT_LIMIT, EXCEEDS }
-enum class ToxicityStatus { SAFE, CAUTION, TOXIC }
+/** INCOMPLETE: below the limit only because some entries have no sourced maximum. */
+enum class ToxicityStatus { SAFE, INCOMPLETE, CAUTION, TOXIC }
+
+const val LIMIT_EPSILON = 1e-9
+
+fun compareToLimit(actual: Double, limit: Double): MaxDoseStatus = when {
+    actual > limit + LIMIT_EPSILON -> MaxDoseStatus.EXCEEDS
+    actual >= limit - LIMIT_EPSILON -> MaxDoseStatus.AT_LIMIT
+    else -> MaxDoseStatus.OK
+}
+
+private fun capMessage(dose: MedicationDose, cap: AbsoluteMax): String {
+    val who = when {
+        dose.cappedAtAdultMax == true -> "adult "
+        dose.population == "pediatric" -> "pediatric "
+        dose.population == "both" -> ""
+        else -> "adult "
+    }
+    return "Capped at ${who}max (${formatCompact(cap.value)} ${cap.unit}${cap.scope?.let { ", $it" } ?: ""})"
+}
 enum class Severity { OK, AMBER, RED }
 enum class TimingMatch { YES, NO, UNKNOWN, ALWAYS }
 
@@ -90,18 +109,12 @@ fun computeMedicationDose(
     } else null
 
     if (dose.unit == "mcg/kg/min" || dose.unit == "mcg/min") {
-        val mcgPerMin = if (dose.unit == "mcg/kg/min") doseValue * weightKg else doseValue
+        val rawRate = if (dose.unit == "mcg/kg/min") doseValue * weightKg else doseValue
+        val rateMax = dose.absoluteMax?.takeIf { it.unit == "mcg/min" }
+        val capped = rateMax != null && rawRate > rateMax.value + LIMIT_EPSILON
+        val mcgPerMin = if (capped) rateMax!!.value else rawRate
         val mgPerHr = (mcgPerMin * 60.0) / 1000.0
         val mlPerHr = if (conc > 0.0) mgPerHr / conc else 0.0
-        val absMax = dose.absoluteMax
-        val maxStatus = if (absMax != null && absMax.unit == "mcg/min") {
-            when {
-                mcgPerMin > absMax.value -> MaxDoseStatus.EXCEEDS
-                mcgPerMin == absMax.value -> MaxDoseStatus.AT_LIMIT
-                else -> MaxDoseStatus.OK
-            }
-        } else MaxDoseStatus.OK
-        val pct = if (absMax != null && absMax.unit == "mcg/min" && absMax.value > 0) (mcgPerMin / absMax.value) * 100.0 else null
         return DoseComputation(
             isInfusion = true,
             doseValue = doseValue,
@@ -110,8 +123,10 @@ fun computeMedicationDose(
             scalarKg = if (weightBased) weightKg else null,
             mcgPerMin = mcgPerMin,
             mlPerHr = mlPerHr,
-            maxStatus = maxStatus,
-            percentOfMax = pct,
+            maxStatus = rateMax?.let { compareToLimit(rawRate, it.value) } ?: MaxDoseStatus.OK,
+            percentOfMax = rateMax?.takeIf { it.value > 0 }?.let { (rawRate / it.value) * 100.0 },
+            isCapped = capped,
+            cappedMessage = if (capped) capMessage(dose, rateMax!!) else null,
             ageBracketMatched = ageMatched,
         )
     }
@@ -133,24 +148,19 @@ fun computeMedicationDose(
             "mcg" -> rawMassMg * 1000.0
             else -> rawMassMg
         }
-        maxStatus = when {
-            actual > absMax.value -> MaxDoseStatus.EXCEEDS
-            actual == absMax.value -> MaxDoseStatus.AT_LIMIT
-            else -> MaxDoseStatus.OK
-        }
+        maxStatus = compareToLimit(actual, absMax.value)
         if (absMax.value > 0) percentOfMax = (actual / absMax.value) * 100.0
 
-        if (isPed || dose.cappedAtAdultMax == true) {
-            val maxInDoseUnit = when {
-                absMax.unit == "mg" && isMcg -> absMax.value * 1000.0
-                absMax.unit == "mcg" && !isMcg -> absMax.value / 1000.0
-                else -> absMax.value
-            }
-            if (absMax.unit != "mL" && rawMass > maxInDoseUnit) {
-                finalMass = maxInDoseUnit
-                isCapped = true
-                cappedMsg = "Capped at max (${formatCompact(absMax.value)} ${absMax.unit})"
-            }
+        val capMg = when (absMax.unit) {
+            "mL" -> absMax.value * conc
+            "mcg" -> absMax.value / 1000.0
+            else -> absMax.value
+        }
+        val capInDoseUnit = if (isMcg) capMg * 1000.0 else capMg
+        if (rawMass > capInDoseUnit + LIMIT_EPSILON) {
+            finalMass = capInDoseUnit
+            isCapped = true
+            cappedMsg = capMessage(dose, absMax)
         }
     }
 
@@ -163,7 +173,7 @@ fun computeMedicationDose(
             floor.unit == "mcg" && !isMcg -> floor.value / 1000.0
             else -> floor.value
         }
-        if (finalMass < floorInDoseUnit) {
+        if (finalMass < floorInDoseUnit - LIMIT_EPSILON) {
             finalMass = floorInDoseUnit
             isFloor = true
             floorMsg = "Minimum floor applied (${formatCompact(floor.value)} ${floor.unit})"
@@ -233,7 +243,8 @@ fun cumulativeMaxMg(med: Medication): Double? =
 
 // ---- Local Anesthetic Case-Wide Toxicity ----
 
-private const val NEONATE_MAX_AGE_YEARS = 28.0 / 365.0
+/** Child ceilings start at 6 months; younger infants get the halved figures (clinician decision 2026-12-08). */
+private const val INFANT_MAX_AGE_YEARS = 0.5
 const val LA_CAUTION_FRACTION = 0.7
 
 data class LaAdmin(
@@ -253,11 +264,10 @@ data class LaCaseStatus(
 
 fun localAnestheticDoseMg(volumeMl: Double, percent: Double): Double = volumeMl * percent * 10.0
 
-fun pedsPerKgLimit(agent: LocalAnesthetic, ageYears: Double?): Double? {
-    val base = agent.pedsPlainMaxMgPerKg ?: return null
-    return if (ageYears != null && ageYears < NEONATE_MAX_AGE_YEARS && agent.neonatePlainMaxMgPerKg != null) {
-        agent.neonatePlainMaxMgPerKg
-    } else base
+fun pedsPerKgLimit(agent: LocalAnesthetic, withEpi: Boolean, ageYears: Double?): Double? {
+    val child = (if (withEpi) agent.pedsEpiMaxMgPerKg else agent.pedsPlainMaxMgPerKg) ?: return null
+    val infant = if (withEpi) agent.infantEpiMaxMgPerKg else agent.infantPlainMaxMgPerKg
+    return if (ageYears != null && ageYears < INFANT_MAX_AGE_YEARS && infant != null) infant else child
 }
 
 fun laMaxMg(
@@ -269,8 +279,7 @@ fun laMaxMg(
 ): Double? {
     if (agent == null || weightKg <= 0.0) return null
     if (population == "pediatric") {
-        if (withEpi) return null
-        val perKg = pedsPerKgLimit(agent, ageYears) ?: return null
+        val perKg = pedsPerKgLimit(agent, withEpi, ageYears) ?: return null
         val candidates = listOfNotNull(perKg * weightKg, agent.pedsAbsoluteMaxMg ?: agent.plain?.absoluteMaxMg)
         return candidates.minOrNull()
     }
@@ -301,6 +310,7 @@ fun laCaseStatus(
     val status = when {
         total >= 1.0 -> ToxicityStatus.TOXIC
         total >= LA_CAUTION_FRACTION -> ToxicityStatus.CAUTION
+        excluded > 0 -> ToxicityStatus.INCOMPLETE
         else -> ToxicityStatus.SAFE
     }
     return LaCaseStatus(total = total, status = status, excludedCount = excluded)
